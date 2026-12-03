@@ -1,3 +1,4 @@
+import { GROUPWARE_PASSWORD_MANAGED, usesGroupwarePassword } from '../lib/groupwarePassword.js';
 import path from 'path';
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
@@ -610,9 +611,10 @@ usersRouter.post('/:id/reset-password', async (req, res) => {
 
     const target = await prisma.user.findUnique({
       where: { id: req.params.id },
-      select: { id: true, name: true, email: true },
+      select: { id: true, name: true, email: true, externalEmpId: true },
     });
     if (!target) return res.status(404).json({ error: 'USER_NOT_FOUND' });
+    if (usesGroupwarePassword(target)) return res.status(400).json({ error: GROUPWARE_PASSWORD_MANAGED });
 
     if (isLdapEnabled() && !isLocalExceptionEmail(target.email)) {
       try {
