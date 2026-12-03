@@ -1,3 +1,4 @@
+import { resolveLocalLogin } from '../lib/localLogin.js';
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { prisma } from '../db.js';
@@ -29,24 +30,12 @@ import {
 export const authRouter = Router();
 
 async function findLocalUserForLogin(identifier) {
-  const raw = String(identifier || '').trim();
-  if (!raw) return null;
-  const candidates = [];
-  const add = (email) => {
-    if (email && !candidates.includes(email)) candidates.push(email);
-  };
-  add(raw);
-  add(raw.toLowerCase());
-  if (!raw.includes('@')) {
-    const domain = getLdapEmailDomain();
-    add(`${raw}@${domain}`);
-    add(`${raw.toLowerCase()}@${domain}`);
-  }
-  for (const email of candidates) {
-    const user = await prisma.user.findUnique({ where: { email } });
-    if (user) return user;
-  }
-  return null;
+  return resolveLocalLogin(identifier, {
+    findUserByEmail: (email) => prisma.user.findUnique({ where: { email } }),
+    ldapEnabled: isLdapEnabled(),
+    ldapEmailDomain: getLdapEmailDomain(),
+    syntheticEmailDomain: process.env.PARTNER_SYNTHETIC_EMAIL_DOMAIN,
+  });
 }
 
 function loginErrorStatus(code) {
