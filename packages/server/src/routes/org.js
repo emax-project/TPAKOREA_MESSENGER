@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import { prisma } from '../db.js';
 import { authMiddleware } from '../auth.js';
-import { assertAdmin } from '../lib/admin.js';
+import { assertAdmin, isAdminEmail } from '../lib/admin.js';
+import { pruneHiddenDepartments as pruneHidden } from '../lib/orgVisibility.js';
 import * as onlineUsers from '../onlineUsers.js';
 import { getPartnerOrgSource, isPartnerOrgEnabled } from '../lib/partnerMssql.js';
 import { getHrTitleMap, resolveHrTitle } from '../lib/partnerHrTitles.js';
@@ -44,6 +45,14 @@ orgRouter.get('/tree', async (req, res) => {
         ? { externalCode: partnerCode }
         : undefined;
 
+    // 관리자가 사용자 관리 화면 등에서 숨긴 부서 소속 인원까지 관리할 수 있도록,
+    // 관리자에 한해 ?includeHidden=1 이면 숨긴 부서도 그대로 둔다(가지치기 생략).
+    let includeHidden = false;
+    if (req.query.includeHidden === '1') {
+      const me = await prisma.user.findUnique({ where: { id: req.userId }, select: { email: true } });
+      includeHidden = isAdminEmail(me?.email);
+    }
+
     const shallow = req.query.shallow === '1' || req.query.shallow === 'true';
     if (shallow) {
       const companies = await prisma.company.findMany({
@@ -79,6 +88,7 @@ orgRouter.get('/tree', async (req, res) => {
             id: d.id,
             name: d.name,
             parentId: d.parentId ?? null,
+            hidden: d.hidden,
             userCount: userIdsByDept.get(d.id)?.size ?? 0,
             users: [],
             children: [],
@@ -90,6 +100,7 @@ orgRouter.get('/tree', async (req, res) => {
           if (parent) parent.children.push(node);
           else roots.push(node);
         });
+        if (!includeHidden) pruneHidden(roots);
         return roots;
       };
 
@@ -165,6 +176,7 @@ orgRouter.get('/tree', async (req, res) => {
           id: d.id,
           name: d.name,
           parentId: d.parentId ?? null,
+          hidden: d.hidden,
           // primary=false(겸직)는 이 부서 안에서 순번을 갖지 않는다 — 관리 화면에서 순번 버튼을 숨기는 기준.
           users: [
             ...d.users.map((u) => ({ ...toUserWithAvatarPath(u, deptCtx), primary: true })),
@@ -180,7 +192,9 @@ orgRouter.get('/tree', async (req, res) => {
         if (parent) parent.children.push(node);
         else roots.push(node);
       });
-      return roots;
+      // 숨긴 부서는 하위 부서까지 통째로 조직도에서 뺀다(부서 관리 화면은 별도 플랫 목록을 써서 영향 없음).
+      // 관리자가 ?includeHidden=1 로 요청한 경우(사용자 관리 화면)는 숨긴 부서도 남겨 둔다.
+      return includeHidden ? roots : pruneHidden(roots);
     };
 
     let tree = companies.map((c) => ({
@@ -442,6 +456,7 @@ orgRouter.get('/departments', async (_req, res) => {
           order: i + 1,
           depth,
           path,
+          hidden: d.hidden,
         });
         walk(d.id, depth + 1, path);
       });
@@ -462,6 +477,7 @@ orgRouter.get('/departments', async (_req, res) => {
           order: out.length + 1,
           depth: 0,
           path: d.name,
+          hidden: d.hidden,
         });
       }
     });
@@ -874,6 +890,34 @@ orgRouter.put('/departments/:id/order', async (req, res) => {
   } catch (err) {
     console.error(err);
     return res.status(500).json({ error: 'Failed to reorder department' });
+  }
+});
+
+/**
+ * PUT /org/departments/:id/hidden - 부서 숨기기/보이기.
+ * body: { hidden: boolean }
+ * 삭제와 달리 데이터는 그대로 두고, 조직도·수신자 선택 등 일반 화면에서만 하위 부서까지
+ * 통째로 가린다. 부서 관리 화면(여기, /org/departments)에는 계속 보이며 언제든 되돌릴 수 있다.
+ */
+orgRouter.put('/departments/:id/hidden', async (req, res) => {
+  try {
+    if (!(await assertAdmin(req, res))) return;
+
+    if (typeof req.body?.hidden !== 'boolean') {
+      return res.status(400).json({ error: 'hidden must be a boolean' });
+    }
+
+    const target = await prisma.department.findUnique({ where: { id: req.params.id } });
+    if (!target) return res.status(404).json({ error: 'DEPARTMENT_NOT_FOUND' });
+
+    const updated = await prisma.department.update({
+      where: { id: target.id },
+      data: { hidden: req.body.hidden },
+    });
+    return res.json({ id: updated.id, hidden: updated.hidden });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ error: 'Failed to update department visibility' });
   }
 });
 

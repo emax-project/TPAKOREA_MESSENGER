@@ -480,6 +480,15 @@ const iconPath = path.join(__dirname, '../build/icons/icon.png');
 let tray = null;
 let mainWindow = null;
 let isQuitting = false;
+
+/** 트레이/알림 클릭 등으로 메인 창을 다시 띄울 때 공통으로 쓰는 복원 로직.
+ *  최소화 상태면 restore() 먼저 해야 show()만으로는 제대로 복원되지 않는 경우가 있다(Windows). */
+function restoreMainWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
 let updateDownloadedPending = false;
 let pendingUpdateVersion = null;
 // 시작 시/30분 주기/설정화면 수동확인/메뉴 수동확인, 총 4곳에서 checkForUpdates()를
@@ -741,7 +750,14 @@ function createWindow(options = {}) {
     win.on('close', (e) => {
       if (!isQuitting) {
         e.preventDefault();
-        win.hide();
+        // Windows: hide()하면 작업표시줄 아이콘까지 사라져 다시 열려면 트레이를 찾아야 했다.
+        // minimize()는 작업표시줄에 아이콘을 남겨 두므로(카카오톡과 동일한 동작),
+        // 사용자가 그 아이콘을 클릭하는 것만으로도 창이 복원된다. 다른 OS는 기존대로 hide.
+        if (process.platform === 'win32') {
+          win.minimize();
+        } else {
+          win.hide();
+        }
       }
     });
     win.on('closed', () => {
@@ -820,10 +836,7 @@ function openGanttWindow(roomId) {
 }
 
 function broadcastLogout() {
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.show();
-    mainWindow.focus();
-  }
+  restoreMainWindow();
   BrowserWindow.getAllWindows().forEach((win) => {
     if (!win.webContents.isDestroyed()) win.webContents.send('tray-logout');
   });
@@ -852,10 +865,7 @@ function createTray() {
   ]);
   tray.setContextMenu(menu);
   tray.on('click', () => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.show();
-      mainWindow.focus();
-    }
+    restoreMainWindow();
   });
 }
 
@@ -1214,8 +1224,7 @@ ipcMain.on('notification-clicked', () => {
     customNotifWin = null;
   }
   if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.show();
-    mainWindow.focus();
+    restoreMainWindow();
     if (roomId) {
       mainWindow.webContents.send('navigate-to-room', roomId);
     }
@@ -1460,11 +1469,7 @@ function setupAutoUpdate() {
 }
 
 app.on('second-instance', () => {
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    if (mainWindow.isMinimized()) mainWindow.restore();
-    mainWindow.show();
-    mainWindow.focus();
-  }
+  restoreMainWindow();
 });
 
 // OS 화면 잠금·절전 진입 시 열려 있는 모든 창에 알려 앱 화면도 함께 잠근다
@@ -1543,14 +1548,13 @@ app.on('before-quit', () => {
 });
 
 app.on('window-all-closed', () => {
-  // 메인 창은 닫기 시 hide되므로 destroy되지 않음. 앱은 트레이에서 계속 실행.
+  // 메인 창은 닫기 시 destroy되지 않음(Windows는 minimize, 그 외는 hide). 앱은 트레이에서 계속 실행.
   // 사용자가 트레이/도크 메뉴에서 '종료'를 선택할 때만 app.quit() 호출됨.
 });
 
 app.on('activate', () => {
   if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.show();
-    mainWindow.focus();
+    restoreMainWindow();
   } else if (BrowserWindow.getAllWindows().length === 0) {
     createWindow();
   }

@@ -42,6 +42,9 @@ model Department {
   sortOrder    Int      @default(0)
   /// 거래처 MSSQL 부서코드 (DEPT_CD / dept_code)
   externalCode String?
+  // 삭제(데이터 완전 제거)하지 않고 조직도·사용자 선택 화면 등에서만 가린다.
+  // 임시 조직이나 당장 쓰지 않는 부서를 이력 보존한 채 숨길 때 쓴다. 부서 관리 화면에는 계속 보인다.
+  hidden       Boolean @default(false)
   company      Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
   // 상위 부서가 지워지면 하위 부서는 최상위로 올라간다(연쇄 삭제 방지).
   parent       Department?  @relation("DepartmentTree", fields: [parentId], references: [id], onDelete: SetNull)

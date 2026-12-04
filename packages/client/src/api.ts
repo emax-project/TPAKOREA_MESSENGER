@@ -571,6 +571,8 @@ export type DepartmentItem = {
   depth: number;
   /** '본부 > 팀 > 파트' 전체 경로 */
   path: string;
+  /** true면 삭제하지 않고 조직도·수신자 선택 등에서만 하위 부서까지 가린 상태 */
+  hidden: boolean;
 };
 
 export type JobTitleItem = {
@@ -596,6 +598,9 @@ export type UserDeleteImpact = {
 
 export const orgApi = {
   tree: () => api.get('/org/tree') as Promise<OrgCompany[]>,
+  /** 관리자 전용: 숨긴 부서도 그대로 포함한 전체 트리. 숨긴 부서 소속 인원도 관리할 수 있도록
+   *  사용자 관리 화면에서만 쓴다(관리자가 아니면 서버가 일반 tree()와 동일하게 숨긴 부서를 뺀다). */
+  treeAll: () => api.get('/org/tree?includeHidden=1') as Promise<OrgCompany[]>,
   /** 부서 구조 + 인원수만 가벼운 트리로. 사용자 목록은 departmentUsers()로 부서별 지연 로드. */
   treeShallow: () => api.get('/org/tree?shallow=1') as Promise<OrgCompany[]>,
   /** 부서를 펼칠 때 그 부서(하위 부서 제외) 소속 사용자 목록을 가져온다. */
@@ -623,6 +628,9 @@ export const orgApi = {
   /** 같은 상위 부서 안에서 순번을 한 칸 이동한다. */
   reorderDepartment: (id: string, direction: 'up' | 'down') =>
     api.put(`/org/departments/${id}/order`, { direction }) as Promise<{ moved: boolean }>,
+  /** 삭제 대신 숨기기/보이기. 숨기면 하위 부서까지 통째로 조직도·수신자 선택 등에서 빠진다. */
+  setDepartmentHidden: (id: string, hidden: boolean) =>
+    api.put(`/org/departments/${id}/hidden`, { hidden }) as Promise<{ id: string; hidden: boolean }>,
   moveDepartment: (id: string, parentId: string | null) =>
     api.put(`/org/departments/${id}`, { parentId }) as Promise<{
       id: string;

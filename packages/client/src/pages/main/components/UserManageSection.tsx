@@ -113,9 +113,11 @@ function UserManageSection({ isDark, isNarrowLayout = false, currentUserId, embe
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  // 숨긴 부서 소속 인원도 계속 관리할 수 있어야 하므로 관리자 전용 treeAll()을 쓴다
+  // (관리자가 아니면 서버가 일반 tree()와 동일하게 숨긴 부서를 뺀 트리를 돌려준다).
   const { data: orgTree = [] } = useQuery<OrgCompany[]>({
-    queryKey: ['org', 'tree'],
-    queryFn: orgApi.tree,
+    queryKey: ['org', 'tree', 'all'],
+    queryFn: orgApi.treeAll,
   });
   const { data: jobTitles = [] } = useQuery<JobTitleItem[]>({
     queryKey: ['org', 'job-titles'],

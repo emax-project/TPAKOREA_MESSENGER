@@ -164,3 +164,14 @@ $psql = (Get-ChildItem "C:\Program Files\PostgreSQL\*\bin\psql.exe" | Select-Obj
 | 서버 재부팅 후 메신저 안 뜸 | `TPAMessenger` 작업의 트리거(시스템 시작 시)와 실행 계정 |
 
 관련 문서: `docs/HTTPS-TPAKOREA.md` (HTTPS 구축 절차와 기록)
+
+
+## Messenger 1.2.75
+
+Ports CSINTech self-addressed memos, department visibility controls, Windows close-to-minimize, incremental organization status updates and batched presence updates. TPA authentication, ERP synchronization, branding and update feed are preserved.
+
+Deploy the server before distributing desktop app 1.2.75. The existing Windows deployment script runs prisma generate and prisma db push, adding Department.hidden with default false. This installation uses db push without migration history; do not switch it to migrate deploy. Verify /health after server deployment.
+
+Manual checks: send a memo including yourself, open it in the inbox and verify read state; hide/show a department and verify descendants disappear from selectors while users remain manageable; on Windows close with X, restore using the taskbar, then quit using the tray menu. Production DB integration and Windows checks remain required.
+
+Mail notification support is included but disabled by default. Enable only after verifying that TPA uses a compatible MailCarrier 7 / MC7 database. See .env.partner.example and docs/mail-notify.md. CSIN-specific Docker and deployment settings are not imported.

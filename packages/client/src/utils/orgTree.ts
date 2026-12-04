@@ -231,3 +231,70 @@ export function departmentPaths(departments: OrgDepartment[]): string[] {
   walk(departments ?? [], '');
   return out;
 }
+
+/** 상태 변경 알림(user_status_changed)으로 고칠 수 있는 사용자 필드. */
+export type OrgUserStatusPatch = Partial<Pick<OrgUser, 'statusMessage' | 'statusNote' | 'extension' | 'deskPhone'>>;
+
+const STATUS_PATCH_KEYS = ['statusMessage', 'statusNote', 'extension', 'deskPhone'] as const;
+
+/**
+ * 알림 payload에서 실제로 바뀐 필드만 뽑는다. 값이 없는 키(undefined)는 '안 바뀜'이다.
+ * 고칠 필드가 하나도 없으면 null.
+ */
+export function pickStatusPatch(payload: Record<string, unknown> | null | undefined): OrgUserStatusPatch | null {
+  if (!payload) return null;
+  const patch: OrgUserStatusPatch = {};
+  for (const key of STATUS_PATCH_KEYS) {
+    if (!(key in payload) || payload[key] === undefined) continue;
+    const v = payload[key];
+    patch[key] = typeof v === 'string' ? v : null;
+  }
+  return Object.keys(patch).length > 0 ? patch : null;
+}
+
+function applyPatch(user: OrgUser, patch: OrgUserStatusPatch): OrgUser {
+  const changed = (Object.keys(patch) as (keyof OrgUserStatusPatch)[]).some((k) => (user[k] ?? null) !== (patch[k] ?? null));
+  return changed ? { ...user, ...patch } : user;
+}
+
+/** 사용자 목록에서 한 사람만 고친다. 바뀐 게 없으면 원래 배열을 그대로 돌려준다(불필요한 리렌더 방지). */
+export function patchUserInList(users: OrgUser[] | undefined, userId: string, patch: OrgUserStatusPatch): OrgUser[] | undefined {
+  if (!Array.isArray(users)) return users;
+  let changed = false;
+  const next = users.map((u) => {
+    if (String(u.id) !== userId) return u;
+    const patched = applyPatch(u, patch);
+    if (patched !== u) changed = true;
+    return patched;
+  });
+  return changed ? next : users;
+}
+
+function patchDepartments(departments: OrgDepartment[], userId: string, patch: OrgUserStatusPatch): OrgDepartment[] {
+  let changed = false;
+  const next = departments.map((d) => {
+    const users = patchUserInList(d.users, userId, patch) ?? d.users;
+    const children = d.children ? patchDepartments(d.children, userId, patch) : d.children;
+    if (users === d.users && children === d.children) return d;
+    changed = true;
+    return { ...d, users, children };
+  });
+  return changed ? next : departments;
+}
+
+/**
+ * 조직도 트리 캐시에서 한 사람(겸직으로 여러 부서에 걸린 경우 모두)만 고친다.
+ * 조직도 전체를 다시 받지 않기 위한 것 — 바뀐 게 없으면 원래 객체를 그대로 돌려준다.
+ */
+export function patchUserInOrgTree(tree: OrgCompany[] | undefined, userId: string, patch: OrgUserStatusPatch): OrgCompany[] | undefined {
+  if (!Array.isArray(tree)) return tree;
+  let changed = false;
+  const next = tree.map((c) => {
+    if (!c.departments) return c;
+    const departments = patchDepartments(c.departments, userId, patch);
+    if (departments === c.departments) return c;
+    changed = true;
+    return { ...c, departments };
+  });
+  return changed ? next : tree;
+}
