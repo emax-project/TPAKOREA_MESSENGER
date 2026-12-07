@@ -1,14 +1,20 @@
-/** Resolve bare employee IDs against the configured synthetic email domain.
+/** Resolve bare employee IDs before legacy email aliases in configured partner installations.
  * LDAP installations retain their existing identifier lookup.
  */
 export async function resolveLocalLogin(identifier, {
-  findUserByEmail, ldapEnabled, ldapEmailDomain, syntheticEmailDomain,
+  findUserByEmail, findUserByEmployeeId, ldapEnabled, ldapEmailDomain, syntheticEmailDomain,
 }) {
   const raw = String(identifier || '').trim();
   if (!raw) return null;
+  const syntheticDomain = String(syntheticEmailDomain || '').trim().toLowerCase();
+  if (!raw.includes('@') && !ldapEnabled && syntheticDomain && findUserByEmployeeId) {
+    // Employees with real company emails have no employee-number email alias.
+    // Preserve leading zeros and the exact identity; database errors must propagate.
+    const user = await findUserByEmployeeId(raw);
+    if (user) return user;
+  }
   const candidates = new Set([raw, raw.toLowerCase()]);
   if (!raw.includes('@')) {
-    const syntheticDomain = String(syntheticEmailDomain || '').trim().toLowerCase();
     const domains = [
       ...(!ldapEnabled && syntheticDomain ? [syntheticDomain] : []),
       ldapEmailDomain,

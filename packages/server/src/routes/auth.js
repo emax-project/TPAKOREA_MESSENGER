@@ -34,6 +34,7 @@ export const authRouter = Router();
 async function findLocalUserForLogin(identifier) {
   return resolveLocalLogin(identifier, {
     findUserByEmail: (email) => prisma.user.findUnique({ where: { email } }),
+    findUserByEmployeeId: (externalEmpId) => prisma.user.findUnique({ where: { externalEmpId } }),
     ldapEnabled: isLdapEnabled(),
     ldapEmailDomain: getLdapEmailDomain(),
     syntheticEmailDomain: process.env.PARTNER_SYNTHETIC_EMAIL_DOMAIN,
