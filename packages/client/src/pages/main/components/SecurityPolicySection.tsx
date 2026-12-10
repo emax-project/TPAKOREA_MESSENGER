@@ -26,7 +26,7 @@ function formatSize(bytes: number): string {
 }
 
 /** 관리자 보안 정책: 자동 화면 잠금 · 2차 인증 정책 · 파일 전송 통제 + 전송 감사 로그 */
-export default function SecurityPolicySection({ isDark }: { isDark: boolean }) {
+export default function SecurityPolicySection({ isDark, category = 'security' }: { isDark: boolean; category?: 'security' | 'files' }) {
   const accent = useAccentStyles(isDark);
   const queryClient = useQueryClient();
   const showToast = useToastStore((s) => s.show);
@@ -63,12 +63,14 @@ export default function SecurityPolicySection({ isDark }: { isDark: boolean }) {
   });
 
   const save = async () => {
+    if (!data) return;
     setSaving(true);
     try {
-      const saved = await appSettingsApi.putSecurity({
+      const saved = await appSettingsApi.putSecurity(category === 'security' ? {
         screenLockMinutes: Number(lockMinutes),
         twoFactor,
         maxChatWindows: Number(maxWindows),
+      } : {
         fileTransfer: {
           enabled: ftEnabled,
           downloadEnabled: dlEnabled,
@@ -103,12 +105,13 @@ export default function SecurityPolicySection({ isDark }: { isDark: boolean }) {
   return (
     <div className={cn('flex flex-col gap-3 rounded-lg px-3 py-2.5', isDark ? 'bg-slate-800' : 'bg-white')}>
       <div>
-        <div className={cn('text-[13px] font-semibold', title)}>보안 정책</div>
+        <div className={cn('text-[13px] font-semibold', title)}>{category === 'security' ? '보안 정책' : '파일 전송 설정'}</div>
         <p className={cn('mt-1 mb-0 text-xs leading-relaxed', muted)}>
           모든 사용자에게 적용됩니다. 저장하면 바로 반영되며, 파일 전송 규칙은 서버에서 강제합니다.
         </p>
       </div>
 
+      {category === 'security' && <>
       <label className="flex flex-col gap-1">
         <span className={cn('text-xs font-semibold', title)}>자동 화면 잠금 (분)</span>
         <input type="number" min={0} max={1440} value={lockMinutes} onChange={(e) => setLockMinutes(e.target.value)} style={{ ...field, width: 120 }} />
@@ -130,6 +133,8 @@ export default function SecurityPolicySection({ isDark }: { isDark: boolean }) {
         <span className={cn('text-xs', muted)}>창이 많을수록 메모리·CPU를 더 씁니다. 0이면 제한하지 않습니다.</span>
       </label>
 
+      </>}
+      {category === 'files' && <>
       <div className="flex flex-col gap-2">
         <span className={cn('text-xs font-semibold', title)}>파일 전송 통제</span>
         <label className={cn('flex items-center gap-2 text-xs', title)}>
@@ -156,16 +161,18 @@ export default function SecurityPolicySection({ isDark }: { isDark: boolean }) {
         </label>
       </div>
 
+      </>}
       <button
         type="button"
         style={accent.primaryStyle}
-        disabled={saving}
+        disabled={saving || !data}
         onClick={() => { void save(); }}
         className={cn('self-start px-4 py-2 border-none rounded-lg bg-gradient-to-br from-brand-light to-brand-dark text-white text-[13px] font-semibold cursor-pointer', saving && 'opacity-70 cursor-wait')}
       >
         {saving ? '저장 중' : '보안 정책 저장'}
       </button>
 
+      {category === 'files' && (
       <div className={cn('border-t pt-2', isDark ? 'border-slate-700' : 'border-slate-200')}>
         <button type="button" onClick={() => setAuditOpen((o) => !o)} className={cn('border-none bg-transparent p-0 text-xs font-semibold underline cursor-pointer', title)}>
           {auditOpen ? '파일 전송 기록 닫기' : '파일 전송 기록 보기'}
@@ -200,6 +207,7 @@ export default function SecurityPolicySection({ isDark }: { isDark: boolean }) {
           </div>
         )}
       </div>
+      )}
     </div>
   );
 }
